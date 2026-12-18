@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import localFont from 'next/font/local';
 import './globals.css';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
+import { ThemeProvider } from '@/components/providers/ThemeProvider';
 
 const hostGrotesk = localFont({
   src: [
@@ -31,34 +32,58 @@ const jetbrainsMono = localFont({
 });
 
 export const metadata: Metadata = {
-  title: 'SearchEngine — Find what matters. Discover what you need.',
+  title: 'SearchEngine — Give Your AI Its Own Connection to the Web',
   description:
-    'SearchEngine is an intelligent search experience designed to help you discover relevant information across the web. Search with keywords or describe what you are looking for naturally.',
+    'Independent web search and AI-powered information retrieval for the next generation of applications. By Leedfintech.',
   openGraph: {
-    title: 'SearchEngine — Find what matters.',
+    title: 'SearchEngine by Leedfintech — Waitlist Open',
     description:
-      'An intelligent search experience combining keyword matching with meaning-based search.',
+      'Independent web search and AI-powered information retrieval for the next generation of applications.',
     type: 'website',
   },
   twitter: {
     card: 'summary_large_image',
-    title: 'SearchEngine — Find what matters.',
+    title: 'SearchEngine by Leedfintech',
     description:
-      'Less searching. More discovering. Join the SearchEngine early access waitlist.',
+      'Give your AI its own connection to the web. Follow an interactive query through SearchEngine and join the waitlist.',
   },
 };
+
+const THEME_INIT_SCRIPT = `
+(function() {
+  try {
+    var saved = localStorage.getItem('se-theme-mode');
+    var pref = (saved === 'light' || saved === 'dark' || saved === 'system') ? saved : 'dark';
+    var resolved = pref === 'system'
+      ? (window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark')
+      : pref;
+    var root = document.documentElement;
+    root.setAttribute('data-theme', resolved);
+    root.classList.toggle('dark', resolved === 'dark');
+    root.classList.toggle('light', resolved === 'light');
+    root.style.colorScheme = resolved;
+  } catch (e) {}
+})();
+`;
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html
       lang="en"
+      data-theme="dark"
+      suppressHydrationWarning
       className={`${hostGrotesk.variable} ${dmSans.variable} ${jetbrainsMono.variable}`}
     >
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+      </head>
       <body
         suppressHydrationWarning
-        className="min-h-screen bg-[#08090F] font-body text-[#F2F0EA] antialiased selection:bg-[#305592]/40 selection:text-[#F2F0EA]"
+        className="min-h-screen bg-[var(--background)] font-body text-[var(--foreground)] antialiased selection:bg-[var(--accent-soft)] selection:text-[var(--foreground)]"
       >
-        <ErrorBoundary>{children}</ErrorBoundary>
+        <ThemeProvider>
+          <ErrorBoundary>{children}</ErrorBoundary>
+        </ThemeProvider>
       </body>
     </html>
   );

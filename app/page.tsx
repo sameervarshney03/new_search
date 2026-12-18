@@ -10,7 +10,7 @@ const WaitlistScene = dynamic(() =>
 
 export default function HomePage() {
   return (
-    <div className="min-h-screen bg-[#08090F] text-[#F2F0EA]">
+    <div className="min-h-screen bg-[var(--background)] text-[var(--foreground)]">
       <Navbar />
       <main id="product" className="relative z-10">
         <CinematicExperience />

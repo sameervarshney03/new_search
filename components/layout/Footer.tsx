@@ -1,44 +1,46 @@
 import React from 'react';
 import Link from 'next/link';
-import { SEARCH_ENGINE_CONTENT } from '@/data/marketing-content';
+import { FOOTER_CONTENT } from '@/data/capabilities';
 
 export function Footer() {
-  const { footer } = SEARCH_ENGINE_CONTENT;
-
   return (
-    <footer className="relative z-10 border-t border-[#AFC8FA]/12 bg-[#08090F]">
+    <footer className="relative z-10 border-t border-[var(--border)] bg-[var(--background)]">
       <div className="mx-auto flex max-w-4xl flex-col items-center gap-4 px-6 py-16 text-center">
-        <p className="font-display text-[16px] font-medium tracking-[-0.02em] text-[#F2F0EA]">
-          {footer.tagline}
+        <p className="font-display text-[19px] font-medium tracking-[-0.02em] text-[var(--foreground)]">
+          {FOOTER_CONTENT.tagline}
         </p>
-        <p className="font-body text-sm text-[#B3B9C7]">{footer.sub}</p>
+        <p className="max-w-lg font-body text-[16px] text-[var(--foreground-secondary)]">
+          {FOOTER_CONTENT.brandNote}
+        </p>
 
         <nav
           aria-label="Footer Legal and Access Links"
-          className="mt-3 flex flex-wrap items-center justify-center gap-x-7 gap-y-2 font-body text-[14px] text-[#B3B9C7]"
+          className="mt-4 flex flex-wrap items-center justify-center gap-x-8 gap-y-3 font-body text-[15px] text-[var(--foreground-secondary)]"
         >
-          <Link href="/status" prefetch={false} className="transition-colors hover:text-[#F2F0EA]">
+          <Link href="/status" prefetch={false} className="editorial-link hover:text-[var(--foreground)]">
             Check Waitlist Status
           </Link>
-          <Link href="/privacy" prefetch={false} className="transition-colors hover:text-[#F2F0EA]">
+          <Link href="/privacy" prefetch={false} className="editorial-link hover:text-[var(--foreground)]">
             Privacy Policy
           </Link>
-          <Link href="/terms" prefetch={false} className="transition-colors hover:text-[#F2F0EA]">
+          <Link href="/terms" prefetch={false} className="editorial-link hover:text-[var(--foreground)]">
             Terms of Service
           </Link>
           <Link
             href="/admin/login"
             prefetch={false}
-            className="transition-colors hover:text-[#F2F0EA]"
+            className="editorial-link hover:text-[var(--foreground)]"
           >
             Admin Console
           </Link>
-          <a href="mailto:hello@leedscout.dev" className="transition-colors hover:text-[#F2F0EA]">
+          <a href="mailto:hello@leedscout.dev" className="editorial-link hover:text-[var(--foreground)]">
             hello@leedscout.dev
           </a>
         </nav>
 
-        <p className="mt-4 font-body text-[13px] text-[#939BAC]">{footer.copyright}</p>
+        <p className="mt-5 font-body text-[15px] text-[var(--foreground-muted)]">
+          {FOOTER_CONTENT.copyright}
+        </p>
       </div>
     </footer>
   );
