@@ -5,6 +5,7 @@ import React, {
   useCallback,
   useContext,
   useEffect,
+  useRef,
   useSyncExternalStore,
 } from 'react';
 import { flushSync } from 'react-dom';
@@ -88,6 +89,9 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     () => 'dark'
   );
 
+  const fallbackTimerRef = useRef<number>(0);
+  const activeTransitionRef = useRef<{ skipTransition?: () => void } | null>(null);
+
   // Keep DOM attributes synchronized whenever resolvedTheme changes
   useEffect(() => {
     applyThemeToDocument(resolvedTheme);
@@ -115,18 +119,34 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
         startViewTransition?: (cb: () => void) => {
           ready: Promise<void>;
           finished: Promise<void>;
+          skipTransition?: () => void;
         };
       };
 
-      if (
-        typeof document === 'undefined' ||
-        !docWithTransition.startViewTransition ||
-        reducedMotion ||
-        nextResolved === resolvedTheme
-      ) {
+      if (typeof document === 'undefined' || nextResolved === resolvedTheme) {
         commitTheme(nextPref);
         return;
       }
+
+      const root = document.documentElement;
+
+      // Reduced-motion or unsupported View Transitions API -> smooth 600ms CSS fallback
+      if (!docWithTransition.startViewTransition || reducedMotion) {
+        if (reducedMotion) {
+          commitTheme(nextPref);
+          return;
+        }
+        if (fallbackTimerRef.current) window.clearTimeout(fallbackTimerRef.current);
+        root.classList.add('theme-css-fallback');
+        commitTheme(nextPref);
+        fallbackTimerRef.current = window.setTimeout(() => {
+          fallbackTimerRef.current = 0;
+          root.classList.remove('theme-css-fallback');
+        }, 620);
+        return;
+      }
+
+      activeTransitionRef.current?.skipTransition?.();
 
       const x = origin?.x ?? window.innerWidth - 96;
       const y = origin?.y ?? 36;
@@ -135,7 +155,6 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
         Math.max(y, window.innerHeight - y)
       );
 
-      const root = document.documentElement;
       root.classList.add('theme-transitioning');
 
       const transition = docWithTransition.startViewTransition(() => {
@@ -143,6 +162,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
           commitTheme(nextPref);
         });
       });
+      activeTransitionRef.current = transition;
 
       transition.ready
         .then(() => {
@@ -154,8 +174,8 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
               ],
             },
             {
-              duration: 540,
-              easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+              duration: 600,
+              easing: 'ease-in-out',
               pseudoElement: '::view-transition-new(root)',
             }
           );
@@ -165,7 +185,10 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
           transition.finished
             .catch(() => {})
             .finally(() => {
-              root.classList.remove('theme-transitioning');
+              if (activeTransitionRef.current === transition) {
+                activeTransitionRef.current = null;
+                root.classList.remove('theme-transitioning');
+              }
             });
         });
     },

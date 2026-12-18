@@ -84,7 +84,7 @@ export function Navbar() {
           saturation={1.2}
           refraction={useSvgRefraction}
           renderer="auto"
-          className="glass-optical shadow-[0_12px_36px_-12px_var(--ambient-glow)]"
+          className="nav-icy-glass glass-optical shadow-[0_12px_36px_-12px_var(--ambient-glow)]"
         >
           <div className="flex w-full items-center justify-between gap-2 px-3 sm:px-5 lg:px-6">
             <Link
@@ -140,7 +140,7 @@ export function Navbar() {
               <Link
                 href="/#waitlist"
                 onClick={(e) => handleAnchorNav(e, 'waitlist')}
-                className="group hidden sm:inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-[var(--accent)] px-4 py-2 font-body text-[14px] font-medium text-white shadow-[0_8px_24px_-6px_rgba(59,130,246,0.55)] transition-all hover:brightness-110 active:scale-[0.98] lg:px-5 lg:text-[15px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+                className="btn-primary-gloss group hidden sm:inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-[var(--accent)] px-4 py-2 font-body text-[14px] font-medium text-white shadow-[0_8px_24px_-6px_rgba(59,130,246,0.55)] transition-all hover:brightness-110 active:scale-[0.98] lg:px-5 lg:text-[15px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
               >
                 <span>Join the Waitlist</span>
                 <ArrowRight
@@ -191,7 +191,7 @@ export function Navbar() {
                   setMobileOpen(false);
                   handleAnchorNav(e, 'waitlist');
                 }}
-                className="mt-1 inline-flex w-full items-center justify-center gap-2 rounded-full bg-[var(--accent)] px-5 py-3 font-body text-[16px] font-medium text-white"
+                className="btn-primary-gloss mt-1 inline-flex w-full items-center justify-center gap-2 rounded-full bg-[var(--accent)] px-5 py-3 font-body text-[16px] font-medium text-white"
               >
                 <span>Join the Waitlist</span>
                 <ArrowRight className="h-4 w-4" aria-hidden="true" />

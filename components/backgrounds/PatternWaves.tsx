@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import type { CSSProperties } from 'react';
 import { Renderer, Program, Mesh, Triangle, RenderTarget, Texture } from 'ogl';
 
@@ -27,7 +27,9 @@ interface PresetValues {
 export interface PatternWavesProps extends Partial<PresetValues> {
   preset?: SurfacePreset;
   color?: string;
+  highlightColor?: string;
   backgroundColor?: string;
+  luminousInk?: boolean;
   opacity?: number;
   fade?: FadeKind;
   fadeSize?: number;
@@ -43,7 +45,9 @@ export interface PatternWavesProps extends Partial<PresetValues> {
 
 interface Settings extends PresetValues {
   color: Rgba;
+  highlightColor: Rgba;
   background: Rgba;
+  luminousInk: boolean;
   opacity: number;
   fade: FadeKind;
   fadeSize: number;
@@ -223,6 +227,7 @@ uniform vec3 uLight;
 uniform float uShine;
 uniform float uContrast;
 uniform float uInk;
+uniform float uLuminous;
 uniform float uOpacity;
 uniform int uFade;
 uniform float uFadeSize;
@@ -327,6 +332,14 @@ void main() {
   float level = uInk > 0.5 ? pow(clamp(1.0 - tone / 0.46, 0.0, 1.0), 2.4) * 0.72 : pow(tone, 2.2);
   float emphasis = uInk > 0.5 ? smoothstep(0.55, 0.95, level) : clamp(spec * 1.6, 0.0, 1.0);
 
+  if (uLuminous > 0.5) {
+    float silkCrest = pow(clamp(tone, 0.0, 1.0), 2.1);
+    float sheenWave = pow(max(0.0, sin((uv.x * 1.45 - uv.y * 0.65) * 3.14159 - uTime * 0.42) * 0.5 + 0.5), 3.2);
+    float rippleBoost = uRipple > 0.0 ? clamp(abs(texture(tRipple, css / uSize).r) * 3.0, 0.0, 1.0) : 0.0;
+    level = clamp(0.08 + silkCrest * 0.92 + rippleBoost * 0.42, 0.0, 1.0);
+    emphasis = clamp(spec * 2.0 + sheenWave * 0.48 + rippleBoost * 0.85, 0.0, 1.0);
+  }
+
   float fade = 1.0;
   vec2 c = uv * 2.0 - 1.0;
   if (uFade == 1) {
@@ -343,6 +356,12 @@ void main() {
   float appear = smoothstep(reach - 0.05, reach + 0.3, uAppear * 1.35);
 
   float alpha = uOpacity * fade * appear * (0.22 + 0.78 * level);
+  if (uLuminous > 0.5) {
+    vec2 centerOffset = (uv - vec2(0.5, 0.47)) * vec2(1.08, 1.32);
+    float centerQuiet = smoothstep(0.16, 0.68, length(centerOffset));
+    float rippleLight = uRipple > 0.0 ? clamp(abs(texture(tRipple, css / uSize).r) * 2.8, 0.0, 1.0) : 0.0;
+    alpha = uOpacity * fade * appear * mix(0.44, 1.0, centerQuiet) * clamp(0.16 + 0.84 * pow(tone, 1.45) + rippleLight * 0.42, 0.0, 1.0);
+  }
   float lift = clamp(h * uDepth * 0.42, -0.48, 0.48);
   fragColor = vec4(level, alpha, emphasis, lift + 0.5);
 }
@@ -392,6 +411,7 @@ uniform vec3 uColor;
 uniform vec3 uAccent;
 uniform vec4 uBackground;
 uniform vec3 uAtlas;
+uniform float uLuminous;
 out vec4 fragColor;
 
 float box(vec2 p, vec2 b, float r) {
@@ -464,8 +484,20 @@ void main() {
         vec4 f = texelFetch(tField, ivec2(int(cx), int(cy)), 0);
         if (f.g < 0.002) continue;
         vec2 center = (vec2(cx, cy) + 0.5) * uPitch + vec2(0.0, (f.a - 0.5) * uPitch.y);
-        float alpha = coverage(rel - center, f.r) * f.g;
-        if (alpha > ink.a) ink = vec4(mix(uColor, uAccent, f.b) * alpha, alpha);
+        vec2 local = rel - center;
+        float alpha = coverage(local, f.r) * f.g;
+        if (uLuminous > 0.5) {
+          float glow = exp(-length(local) / max(uPitch.y * 0.95, 1.0)) * f.b * 0.28 * f.g;
+          float totalA = clamp(alpha + glow, 0.0, 1.0);
+          if (totalA > ink.a) {
+            vec3 valley = uColor * vec3(0.45, 0.66, 0.92);
+            vec3 body = mix(valley, uColor, smoothstep(0.14, 0.68, f.r));
+            vec3 markCol = mix(body, uAccent, clamp(f.b * 0.95, 0.0, 1.0));
+            ink = vec4(markCol * totalA, totalA);
+          }
+        } else if (alpha > ink.a) {
+          ink = vec4(mix(uColor, uAccent, f.b) * alpha, alpha);
+        }
       }
     }
   }
@@ -487,7 +519,9 @@ const PatternWaves = ({
   scale,
   direction,
   color = '#ffffff',
+  highlightColor,
   backgroundColor = '#000000',
+  luminousInk = false,
   opacity = 1,
   fade = 'edges',
   fadeSize = 0.5,
@@ -502,7 +536,7 @@ const PatternWaves = ({
 }: PatternWavesProps) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const settingsRef = useRef<Settings | null>(null);
-  const wakeRef = useRef<(() => void) | null>(null);
+  const wakeRef = useRef<((syncRender?: boolean) => void) | null>(null);
 
   const base = SURFACE_PRESETS[preset] || SURFACE_PRESETS.silk;
   const pick = <K extends keyof PresetValues>(value: PresetValues[K] | undefined, key: K): PresetValues[K] =>
@@ -511,14 +545,16 @@ const PatternWaves = ({
   const colors = useMemo(
     () => ({
       color: parseColor(color, [1, 1, 1, 1]),
+      highlightColor: parseColor(highlightColor || color, [1, 1, 1, 1]),
       background: parseColor(backgroundColor, [0, 0, 0, 1])
     }),
-    [color, backgroundColor]
+    [color, highlightColor, backgroundColor]
   );
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     settingsRef.current = {
       ...colors,
+      luminousInk,
       pattern: pick(pattern, 'pattern'),
       wave: pick(wave, 'wave'),
       spacing: pick(spacing, 'spacing'),
@@ -540,139 +576,12 @@ const PatternWaves = ({
       intro,
       paused
     };
-    wakeRef.current?.();
+    wakeRef.current?.(true);
   });
 
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return undefined;
-
-    const renderer = new Renderer({ alpha: true, premultipliedAlpha: true, antialias: false, depth: false });
-    const gl = renderer.gl;
-    if (!renderer.isWebgl2) {
-      gl.getExtension('WEBGL_lose_context')?.loseContext();
-      return undefined;
-    }
-    gl.clearColor(0, 0, 0, 0);
-    const canvas = gl.canvas;
-    canvas.style.display = 'block';
-    canvas.style.width = '100%';
-    canvas.style.height = '100%';
-    canvas.setAttribute('aria-hidden', 'true');
-    container.appendChild(canvas);
-
-    const geometry = new Triangle(gl);
-    const blank = new Texture(gl);
-    const floatTargets = !!gl.getExtension('EXT_color_buffer_float');
-
-    const dispose = (target: RenderTarget) => {
-      gl.deleteFramebuffer(target.buffer);
-      gl.deleteTexture(target.texture.texture);
-    };
-
-    const fieldTargetFor = (w: number, h: number) =>
-      new RenderTarget(gl, { width: w, height: h, depth: false, minFilter: gl.NEAREST, magFilter: gl.NEAREST });
-
-    const rippleTargetFor = (w: number, h: number) =>
-      new RenderTarget(gl, {
-        width: w,
-        height: h,
-        depth: false,
-        type: (gl as unknown as WebGL2RenderingContext).HALF_FLOAT,
-        format: gl.RGBA,
-        internalFormat: (gl as unknown as WebGL2RenderingContext).RGBA16F,
-        minFilter: gl.LINEAR,
-        magFilter: gl.LINEAR
-      });
-
-    let fieldTarget = fieldTargetFor(1, 1);
-    let ripple: RippleField | null = null;
-
-    const atlasTexture = new Texture(gl, {
-      generateMipmaps: true,
-      minFilter: gl.LINEAR_MIPMAP_LINEAR,
-      magFilter: gl.LINEAR,
-      flipY: false
-    });
-
-    const fieldUniforms = {
-      uSize: { value: [1, 1] },
-      uDpr: { value: 1 },
-      uOrigin: { value: [0, 0] },
-      uPitch: { value: [1, 1] },
-      uWave: { value: 0 },
-      uTime: { value: 0 },
-      uUnit: { value: WAVE_UNIT },
-      uHeading: { value: [1, 0] },
-      uAmp: { value: 0 },
-      uDepth: { value: 0.5 },
-      uLight: { value: [0, 0, 1] },
-      uShine: { value: 0.8 },
-      uContrast: { value: 1 },
-      uInk: { value: 0 },
-      uOpacity: { value: 1 },
-      uFade: { value: 0 },
-      uFadeSize: { value: 0.5 },
-      uAppear: { value: 0 },
-      tRipple: { value: blank },
-      uRipple: { value: 0 }
-    };
-    const fieldMesh = new Mesh(gl, {
-      geometry,
-      program: new Program(gl, {
-        vertex: passVertex,
-        fragment: fieldFragment,
-        uniforms: fieldUniforms,
-        depthTest: false,
-        depthWrite: false
-      })
-    });
-
-    const rippleUniforms = {
-      tState: { value: blank },
-      uTexel: { value: [1, 1] },
-      uSize: { value: [1, 1] },
-      uFrom: { value: [0, 0] },
-      uTo: { value: [0, 0] },
-      uRadius: { value: 40 },
-      uImpulse: { value: 0 },
-      uDamping: { value: 0.975 }
-    };
-    const rippleMesh = new Mesh(gl, {
-      geometry,
-      program: new Program(gl, {
-        vertex: passVertex,
-        fragment: rippleFragment,
-        uniforms: rippleUniforms,
-        depthTest: false,
-        depthWrite: false
-      })
-    });
-
-    const markUniforms = {
-      tField: { value: fieldTarget.texture },
-      tAtlas: { value: atlasTexture },
-      uOrigin: { value: [0, 0] },
-      uPitch: { value: [1, 1] },
-      uGrid: { value: [1, 1] },
-      uPattern: { value: 0 },
-      uMarkSize: { value: 0.9 },
-      uStroke: { value: 2 },
-      uColor: { value: [1, 1, 1] },
-      uAccent: { value: [1, 1, 1] },
-      uBackground: { value: [0, 0, 0, 1] },
-      uAtlas: { value: [1, 1, 0] }
-    };
-    const markMesh = new Mesh(gl, {
-      geometry,
-      program: new Program(gl, {
-        vertex: passVertex,
-        fragment: markFragment,
-        uniforms: markUniforms,
-        depthTest: false,
-        depthWrite: false
-      })
-    });
 
     const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
 
@@ -685,104 +594,382 @@ const PatternWaves = ({
     let visible = true;
     let alive = true;
     let dirty = true;
+    let resizePending = true;
     let rippleUntil = 0;
     let rippleLive = false;
     let rippleClock = 0;
-    let atlasKey = '';
     const pointer = { x: 0, y: 0, inside: false, placed: false, lastX: 0, lastY: 0, burst: 0 };
 
-    const buildRipple = () => {
-      if (!floatTargets) return;
-      const w = clamp(Math.ceil(width / RIPPLE_CELL), 4, 512);
-      const h = clamp(Math.ceil(height / RIPPLE_CELL), 4, 512);
-      if (ripple && ripple.width === w && ripple.height === h) return;
-      if (ripple) {
-        dispose(ripple.read);
-        dispose(ripple.write);
-      }
-      ripple = { width: w, height: h, read: rippleTargetFor(w, h), write: rippleTargetFor(w, h) };
-      rippleLive = false;
-    };
+    interface GlPipeline {
+      renderer: Renderer;
+      gl: Renderer['gl'];
+      canvas: HTMLCanvasElement;
+      getFieldTarget: () => RenderTarget;
+      setFieldTarget: (t: RenderTarget) => void;
+      getRipple: () => RippleField | null;
+      fieldUniforms: Record<string, { value: unknown }>;
+      rippleUniforms: Record<string, { value: unknown }>;
+      markUniforms: Record<string, { value: unknown }>;
+      fieldMesh: Mesh;
+      rippleMesh: Mesh;
+      markMesh: Mesh;
+      applyResize: () => void;
+      stepRipple: (field: RippleField, s: Settings, dt: number) => void;
+      clearRipple: () => void;
+      refreshAtlas: (s: Settings) => void;
+      destroy: (loseContext: boolean) => void;
+    }
 
-    const clearRipple = () => {
-      if (!ripple) return;
-      [ripple.read, ripple.write].forEach(target => {
-        renderer.bindFramebuffer(target);
-        gl.viewport(0, 0, target.width, target.height);
-        gl.clear(gl.COLOR_BUFFER_BIT);
+    let gpu: GlPipeline | null = null;
+    let contextLost = false;
+    let lostRecoveryTimer = 0;
+
+    const createPipeline = (): GlPipeline | null => {
+      const renderer = new Renderer({
+        alpha: true,
+        premultipliedAlpha: true,
+        antialias: false,
+        depth: false,
+        preserveDrawingBuffer: true
       });
-      renderer.bindFramebuffer();
-    };
-
-    const refreshAtlas = (s: Settings) => {
-      if (s.characters === atlasKey) return;
-      atlasKey = s.characters;
-      const built = buildAtlas(s.characters);
-      if (!built) return;
-      atlasTexture.image = built.canvas;
-      markUniforms.uAtlas.value = [built.columns, built.lines, built.count];
-    };
-
-    let resizePending = false;
-    const applyResize = () => {
-      width = Math.max(1, container.clientWidth);
-      height = Math.max(1, container.clientHeight);
-      renderer.dpr = Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(PIXEL_BUDGET / (width * height)));
-      renderer.setSize(width, height);
-      buildRipple();
-      dirty = true;
-    };
-
-    const resize = () => {
-      resizePending = true;
-      start();
-    };
-
-    const stepRipple = (field: RippleField, s: Settings, dt: number) => {
-      rippleClock = Math.min(rippleClock + dt * RIPPLE_RATE, 4);
-      const strength = clamp(s.cursorStrength, 0, 1);
-      const moved = Math.hypot(pointer.x - pointer.lastX, pointer.y - pointer.lastY);
-      let impulse = (pointer.inside ? Math.min(moved / 14, 1) * 0.35 * strength : 0) + pointer.burst * strength;
-      pointer.burst = 0;
-      rippleUniforms.uTexel.value = [1 / field.width, 1 / field.height];
-      rippleUniforms.uSize.value = [width, height];
-      rippleUniforms.uFrom.value = [pointer.lastX, height - pointer.lastY];
-      rippleUniforms.uTo.value = [pointer.x, height - pointer.y];
-      rippleUniforms.uRadius.value = clamp(s.cursorSize, 8, 400);
-      while (rippleClock >= 1) {
-        rippleClock -= 1;
-        rippleUniforms.tState.value = field.read.texture;
-        rippleUniforms.uImpulse.value = impulse;
-        renderer.render({ scene: rippleMesh, target: field.write, clear: false });
-        const next = field.read;
-        field.read = field.write;
-        field.write = next;
-        impulse = 0;
+      const gl = renderer.gl;
+      if (!renderer.isWebgl2) {
+        gl.getExtension('WEBGL_lose_context')?.loseContext();
+        return null;
       }
-      pointer.lastX = pointer.x;
-      pointer.lastY = pointer.y;
+      const canvas = gl.canvas;
+      canvas.style.display = 'block';
+      canvas.style.width = '100%';
+      canvas.style.height = '100%';
+      canvas.setAttribute('aria-hidden', 'true');
+      container.appendChild(canvas);
+
+      const dispose = (target: RenderTarget) => {
+        gl.deleteFramebuffer(target.buffer);
+        gl.deleteTexture(target.texture.texture);
+      };
+
+      const fieldTargetFor = (w: number, h: number) =>
+        new RenderTarget(gl, { width: w, height: h, depth: false, minFilter: gl.NEAREST, magFilter: gl.NEAREST });
+
+      const rippleTargetFor = (w: number, h: number) =>
+        new RenderTarget(gl, {
+          width: w,
+          height: h,
+          depth: false,
+          type: (gl as unknown as WebGL2RenderingContext).HALF_FLOAT,
+          format: gl.RGBA,
+          internalFormat: (gl as unknown as WebGL2RenderingContext).RGBA16F,
+          minFilter: gl.LINEAR,
+          magFilter: gl.LINEAR
+        });
+
+      let geometry!: Triangle;
+      let blank!: Texture;
+      let floatTargets = false;
+      let fieldTarget!: RenderTarget;
+      let ripple: RippleField | null = null;
+      let atlasTexture!: Texture;
+      let fieldUniforms!: Record<string, { value: unknown }>;
+      let rippleUniforms!: Record<string, { value: unknown }>;
+      let markUniforms!: Record<string, { value: unknown }>;
+      let fieldMesh!: Mesh;
+      let rippleMesh!: Mesh;
+      let markMesh!: Mesh;
+      let atlasKey = '';
+
+      const initGlObjects = () => {
+        gl.clearColor(0, 0, 0, 0);
+        geometry = new Triangle(gl);
+        blank = new Texture(gl);
+        floatTargets = !!gl.getExtension('EXT_color_buffer_float');
+        fieldTarget = fieldTargetFor(1, 1);
+        ripple = null;
+        atlasKey = '';
+
+        atlasTexture = new Texture(gl, {
+          generateMipmaps: true,
+          minFilter: gl.LINEAR_MIPMAP_LINEAR,
+          magFilter: gl.LINEAR,
+          flipY: false
+        });
+
+        fieldUniforms = {
+          uSize: { value: [1, 1] },
+          uDpr: { value: 1 },
+          uOrigin: { value: [0, 0] },
+          uPitch: { value: [1, 1] },
+          uWave: { value: 0 },
+          uTime: { value: 0 },
+          uUnit: { value: WAVE_UNIT },
+          uHeading: { value: [1, 0] },
+          uAmp: { value: 0 },
+          uDepth: { value: 0.5 },
+          uLight: { value: [0, 0, 1] },
+          uShine: { value: 0.8 },
+          uContrast: { value: 1 },
+          uInk: { value: 0 },
+          uLuminous: { value: 0 },
+          uOpacity: { value: 1 },
+          uFade: { value: 0 },
+          uFadeSize: { value: 0.5 },
+          uAppear: { value: 0 },
+          tRipple: { value: blank },
+          uRipple: { value: 0 }
+        };
+        fieldMesh = new Mesh(gl, {
+          geometry,
+          program: new Program(gl, {
+            vertex: passVertex,
+            fragment: fieldFragment,
+            uniforms: fieldUniforms,
+            depthTest: false,
+            depthWrite: false
+          })
+        });
+
+        rippleUniforms = {
+          tState: { value: blank },
+          uTexel: { value: [1, 1] },
+          uSize: { value: [1, 1] },
+          uFrom: { value: [0, 0] },
+          uTo: { value: [0, 0] },
+          uRadius: { value: 40 },
+          uImpulse: { value: 0 },
+          uDamping: { value: 0.975 }
+        };
+        rippleMesh = new Mesh(gl, {
+          geometry,
+          program: new Program(gl, {
+            vertex: passVertex,
+            fragment: rippleFragment,
+            uniforms: rippleUniforms,
+            depthTest: false,
+            depthWrite: false
+          })
+        });
+
+        markUniforms = {
+          tField: { value: fieldTarget.texture },
+          tAtlas: { value: atlasTexture },
+          uOrigin: { value: [0, 0] },
+          uPitch: { value: [1, 1] },
+          uGrid: { value: [1, 1] },
+          uPattern: { value: 0 },
+          uMarkSize: { value: 0.9 },
+          uStroke: { value: 2 },
+          uColor: { value: [1, 1, 1] },
+          uAccent: { value: [1, 1, 1] },
+          uBackground: { value: [0, 0, 0, 1] },
+          uAtlas: { value: [1, 1, 0] },
+          uLuminous: { value: 0 }
+        };
+        markMesh = new Mesh(gl, {
+          geometry,
+          program: new Program(gl, {
+            vertex: passVertex,
+            fragment: markFragment,
+            uniforms: markUniforms,
+            depthTest: false,
+            depthWrite: false
+          })
+        });
+      };
+
+      initGlObjects();
+
+      const buildRipple = () => {
+        if (!floatTargets) return;
+        const w = clamp(Math.ceil(width / RIPPLE_CELL), 4, 512);
+        const h = clamp(Math.ceil(height / RIPPLE_CELL), 4, 512);
+        if (ripple && ripple.width === w && ripple.height === h) return;
+        if (ripple) {
+          dispose(ripple.read);
+          dispose(ripple.write);
+        }
+        ripple = { width: w, height: h, read: rippleTargetFor(w, h), write: rippleTargetFor(w, h) };
+        rippleLive = false;
+      };
+
+      const clearRipple = () => {
+        if (!ripple) return;
+        [ripple.read, ripple.write].forEach(target => {
+          renderer.bindFramebuffer(target);
+          gl.viewport(0, 0, target.width, target.height);
+          gl.clear(gl.COLOR_BUFFER_BIT);
+        });
+        renderer.bindFramebuffer();
+      };
+
+      const refreshAtlas = (s: Settings) => {
+        if (s.characters === atlasKey) return;
+        atlasKey = s.characters;
+        const built = buildAtlas(s.characters);
+        if (!built) return;
+        atlasTexture.image = built.canvas;
+        markUniforms.uAtlas.value = [built.columns, built.lines, built.count];
+      };
+
+      const applyResize = () => {
+        width = Math.max(1, container.clientWidth);
+        height = Math.max(1, container.clientHeight);
+        renderer.dpr = Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(PIXEL_BUDGET / (width * height)));
+        renderer.setSize(width, height);
+        buildRipple();
+        dirty = true;
+      };
+
+      const stepRipple = (field: RippleField, s: Settings, dt: number) => {
+        rippleClock = Math.min(rippleClock + dt * RIPPLE_RATE, 4);
+        const strength = clamp(s.cursorStrength, 0, 1);
+        const moved = Math.hypot(pointer.x - pointer.lastX, pointer.y - pointer.lastY);
+        let impulse = (pointer.inside ? Math.min(moved / 14, 1) * 0.35 * strength : 0) + pointer.burst * strength;
+        pointer.burst = 0;
+        rippleUniforms.uTexel.value = [1 / field.width, 1 / field.height];
+        rippleUniforms.uSize.value = [width, height];
+        rippleUniforms.uFrom.value = [pointer.lastX, height - pointer.lastY];
+        rippleUniforms.uTo.value = [pointer.x, height - pointer.y];
+        rippleUniforms.uRadius.value = clamp(s.cursorSize, 8, 400);
+        while (rippleClock >= 1) {
+          rippleClock -= 1;
+          rippleUniforms.tState.value = field.read.texture;
+          rippleUniforms.uImpulse.value = impulse;
+          renderer.render({ scene: rippleMesh, target: field.write, clear: false });
+          const next = field.read;
+          field.read = field.write;
+          field.write = next;
+          impulse = 0;
+        }
+        pointer.lastX = pointer.x;
+        pointer.lastY = pointer.y;
+      };
+
+      const onContextLost = (e: Event) => {
+        e.preventDefault();
+        contextLost = true;
+        if (raf) {
+          cancelAnimationFrame(raf);
+          raf = 0;
+        }
+      };
+
+      const onContextRestored = () => {
+        if (!alive) return;
+        contextLost = false;
+        if (lostRecoveryTimer) {
+          window.clearTimeout(lostRecoveryTimer);
+          lostRecoveryTimer = 0;
+        }
+        initGlObjects();
+        pipeline.fieldUniforms = fieldUniforms;
+        pipeline.rippleUniforms = rippleUniforms;
+        pipeline.markUniforms = markUniforms;
+        pipeline.fieldMesh = fieldMesh;
+        pipeline.rippleMesh = rippleMesh;
+        pipeline.markMesh = markMesh;
+        resizePending = true;
+        dirty = true;
+        rippleLive = false;
+        start();
+      };
+
+      canvas.addEventListener('webglcontextlost', onContextLost);
+      canvas.addEventListener('webglcontextrestored', onContextRestored);
+
+      const pipeline: GlPipeline = {
+        renderer,
+        gl,
+        canvas,
+        getFieldTarget: () => fieldTarget,
+        setFieldTarget: (t: RenderTarget) => {
+          fieldTarget = t;
+        },
+        getRipple: () => ripple,
+        fieldUniforms,
+        rippleUniforms,
+        markUniforms,
+        fieldMesh,
+        rippleMesh,
+        markMesh,
+        applyResize,
+        stepRipple,
+        clearRipple,
+        refreshAtlas,
+        destroy: (loseContext: boolean) => {
+          canvas.removeEventListener('webglcontextlost', onContextLost);
+          canvas.removeEventListener('webglcontextrestored', onContextRestored);
+          if (!gl.isContextLost()) {
+            if (ripple) {
+              dispose(ripple.read);
+              dispose(ripple.write);
+            }
+            dispose(fieldTarget);
+            gl.deleteTexture(atlasTexture.texture);
+            if (loseContext) {
+              gl.getExtension('WEBGL_lose_context')?.loseContext();
+            }
+          }
+          canvas.width = 1;
+          canvas.height = 1;
+          if (canvas.parentNode) canvas.parentNode.removeChild(canvas);
+        }
+      };
+
+      return pipeline;
     };
 
-    const frame = (now: number) => {
-      raf = 0;
+    const rebuildPipeline = () => {
+      if (!alive) return;
+      if (lostRecoveryTimer) {
+        window.clearTimeout(lostRecoveryTimer);
+        lostRecoveryTimer = 0;
+      }
+      if (raf) {
+        cancelAnimationFrame(raf);
+        raf = 0;
+      }
+      if (gpu) {
+        gpu.destroy(false);
+        gpu = null;
+      }
+      contextLost = false;
+      resizePending = true;
+      dirty = true;
+      rippleLive = false;
+      gpu = createPipeline();
+      if (gpu) start();
+    };
+
+    gpu = createPipeline();
+    if (!gpu) return undefined;
+
+    const drawFrame = (now: number, scheduleNext: boolean) => {
+      if (!alive) return;
+      const g = gpu;
+      if (!g || contextLost || g.gl.isContextLost()) {
+        if (visible && alive && scheduleNext) {
+          rebuildPipeline();
+        }
+        return;
+      }
       if (resizePending) {
         resizePending = false;
-        applyResize();
+        g.applyResize();
       }
-      if (!alive) return;
       const s = settingsRef.current;
-      const dt = Math.min(0.05, Math.max(1 / 240, (now - last) / 1000));
-      last = now;
+      const dt = scheduleNext ? Math.min(0.05, Math.max(1 / 240, (now - last) / 1000)) : 0;
+      if (scheduleNext) last = now;
       if (!s) return;
 
       const moving = !s.paused && !reducedMotion && s.speed !== 0;
-      if (moving) time += dt * s.speed;
+      if (moving && scheduleNext) time += dt * s.speed;
       introClock = s.intro && !reducedMotion ? Math.min(1, introClock + dt / INTRO_SECONDS) : 1;
       const appear = 1 - Math.pow(1 - clamp(introClock / 0.75, 0, 1), 3);
       const rise = clamp((introClock - 0.1) / 0.9, 0, 1);
       const amp = rise * rise * (3 - 2 * rise);
 
-      const rippling = s.interactive && !reducedMotion && !!ripple && s.cursorStrength > 0;
+      const activeRipple = g.getRipple();
+      const rippling = s.interactive && !reducedMotion && !!activeRipple && s.cursorStrength > 0;
       if (rippling && pointer.inside && !pointer.placed) {
         pointer.lastX = pointer.x;
         pointer.lastY = pointer.y;
@@ -790,78 +977,124 @@ const PatternWaves = ({
       }
       if (rippling && (pointer.inside || pointer.burst > 0)) rippleUntil = now + 5000;
       const rippleActive = rippling && now < rippleUntil;
-      if (rippleActive && ripple) {
-        stepRipple(ripple, s, dt);
+      if (rippleActive && activeRipple && scheduleNext) {
+        g.stepRipple(activeRipple, s, dt);
         rippleLive = true;
-      } else if (rippleLive) {
-        clearRipple();
+      } else if (rippleLive && !rippleActive) {
+        g.clearRipple();
         rippleLive = false;
       }
 
       const patternIndex = PATTERNS[s.pattern] ?? 0;
-      if (patternIndex === 4) refreshAtlas(s);
+      if (patternIndex === 4) g.refreshAtlas(s);
 
-      const canvasW = gl.canvas.width;
-      const canvasH = gl.canvas.height;
+      const canvasW = g.gl.canvas.width;
+      const canvasH = g.gl.canvas.height;
       const dpr = canvasW / width;
       const pitchY = Math.max(4, Math.round(clamp(s.spacing, 4, 120) * dpr));
       const pitchX = patternIndex === 3 ? Math.max(2, Math.round(pitchY / 4)) : pitchY;
       const cols = Math.min(4096, Math.ceil(canvasW / pitchX) + 1);
       const rows = Math.min(4096, Math.ceil(canvasH / pitchY) + 2);
       const origin = [Math.floor((canvasW - cols * pitchX) / 2), Math.floor((canvasH - rows * pitchY) / 2)];
-      if (fieldTarget.width !== cols || fieldTarget.height !== rows) {
-        dispose(fieldTarget);
-        fieldTarget = fieldTargetFor(cols, rows);
-        markUniforms.tField.value = fieldTarget.texture;
+      let curField = g.getFieldTarget();
+      if (curField.width !== cols || curField.height !== rows) {
+        g.gl.deleteFramebuffer(curField.buffer);
+        g.gl.deleteTexture(curField.texture.texture);
+        curField = new RenderTarget(g.gl, {
+          width: cols,
+          height: rows,
+          depth: false,
+          minFilter: g.gl.NEAREST,
+          magFilter: g.gl.NEAREST
+        });
+        g.setFieldTarget(curField);
+        g.markUniforms.tField.value = curField.texture;
       }
       const heading = (s.direction * Math.PI) / 180;
       const lightAngle = ((s.direction + 180 + clamp(s.light, -90, 90)) * Math.PI) / 180;
       const background = s.background;
-      const ink = background[3] > 0.02 ? luminance(s.color) < luminance(background) : luminance(s.color) < 0.5;
+      const luminous = s.luminousInk;
+      const ink = luminous
+        ? false
+        : background[3] > 0.02
+          ? luminance(s.color) < luminance(background)
+          : luminance(s.color) < 0.5;
 
-      fieldUniforms.uSize.value = [width, height];
-      fieldUniforms.uDpr.value = dpr;
-      fieldUniforms.uOrigin.value = origin;
-      fieldUniforms.uPitch.value = [pitchX, pitchY];
-      fieldUniforms.uWave.value = WAVES[s.wave] ?? 0;
-      fieldUniforms.uTime.value = time;
-      fieldUniforms.uUnit.value = WAVE_UNIT * clamp(s.scale, 0.2, 5);
-      fieldUniforms.uHeading.value = [Math.cos(heading), Math.sin(heading)];
-      fieldUniforms.uAmp.value = amp;
-      fieldUniforms.uDepth.value = clamp(s.depth, 0, 1.5);
-      fieldUniforms.uLight.value = [Math.cos(lightAngle) * 0.78, Math.sin(lightAngle) * 0.78, 0.62];
-      fieldUniforms.uShine.value = clamp(s.shine, 0, 2);
-      fieldUniforms.uContrast.value = clamp(s.contrast, 0.3, 3);
-      fieldUniforms.uInk.value = ink ? 1 : 0;
-      fieldUniforms.uOpacity.value = clamp(s.opacity, 0, 1);
-      fieldUniforms.uFade.value = FADES[s.fade] ?? 0;
-      fieldUniforms.uFadeSize.value = clamp(s.fadeSize, 0.05, 1);
-      fieldUniforms.uAppear.value = appear;
-      fieldUniforms.tRipple.value = ripple && rippleLive ? ripple.read.texture : blank;
-      fieldUniforms.uRipple.value = rippleLive ? 0.32 : 0;
-      renderer.render({ scene: fieldMesh, target: fieldTarget });
+      g.fieldUniforms.uSize.value = [width, height];
+      g.fieldUniforms.uDpr.value = dpr;
+      g.fieldUniforms.uOrigin.value = origin;
+      g.fieldUniforms.uPitch.value = [pitchX, pitchY];
+      g.fieldUniforms.uWave.value = WAVES[s.wave] ?? 0;
+      g.fieldUniforms.uTime.value = time;
+      g.fieldUniforms.uUnit.value = WAVE_UNIT * clamp(s.scale, 0.2, 5);
+      g.fieldUniforms.uHeading.value = [Math.cos(heading), Math.sin(heading)];
+      g.fieldUniforms.uAmp.value = amp;
+      g.fieldUniforms.uDepth.value = clamp(s.depth, 0, 1.5);
+      g.fieldUniforms.uLight.value = [Math.cos(lightAngle) * 0.78, Math.sin(lightAngle) * 0.78, 0.62];
+      g.fieldUniforms.uShine.value = clamp(s.shine, 0, 2);
+      g.fieldUniforms.uContrast.value = clamp(s.contrast, 0.3, 3);
+      g.fieldUniforms.uInk.value = ink ? 1 : 0;
+      g.fieldUniforms.uLuminous.value = luminous ? 1 : 0;
+      g.fieldUniforms.uOpacity.value = clamp(s.opacity, 0, 1);
+      g.fieldUniforms.uFade.value = FADES[s.fade] ?? 0;
+      g.fieldUniforms.uFadeSize.value = clamp(s.fadeSize, 0.05, 1);
+      g.fieldUniforms.uAppear.value = appear;
+      g.fieldUniforms.tRipple.value = activeRipple && rippleLive ? activeRipple.read.texture : g.rippleUniforms.tState.value;
+      g.fieldUniforms.uRipple.value = rippleLive ? 0.32 : 0;
+      if (!rippleLive) {
+        g.fieldUniforms.uRipple.value = 0;
+      }
+      g.renderer.render({ scene: g.fieldMesh, target: curField });
 
-      markUniforms.uOrigin.value = origin;
-      markUniforms.uPitch.value = [pitchX, pitchY];
-      markUniforms.uGrid.value = [cols, rows];
-      markUniforms.uPattern.value = patternIndex;
-      markUniforms.uMarkSize.value = clamp(s.markSize, 0.05, 1);
-      markUniforms.uStroke.value = patternIndex === 3 ? 0.9 * dpr : Math.max(1.1 * dpr, pitchY * 0.08);
+      g.markUniforms.uOrigin.value = origin;
+      g.markUniforms.uPitch.value = [pitchX, pitchY];
+      g.markUniforms.uGrid.value = [cols, rows];
+      g.markUniforms.uPattern.value = patternIndex;
+      g.markUniforms.uMarkSize.value = clamp(s.markSize, 0.05, 1);
+      g.markUniforms.uStroke.value = patternIndex === 3 ? 0.9 * dpr : Math.max(1.1 * dpr, pitchY * 0.08);
       const tint = ink ? 0 : 1;
       const blend = ink ? 0.35 : 0.55;
-      markUniforms.uColor.value = s.color.slice(0, 3);
-      markUniforms.uAccent.value = s.color.slice(0, 3).map(channel => channel + (tint - channel) * blend);
-      markUniforms.uBackground.value = background;
-      renderer.render({ scene: markMesh });
+      g.markUniforms.uColor.value = s.color.slice(0, 3);
+      g.markUniforms.uAccent.value = luminous
+        ? s.highlightColor.slice(0, 3)
+        : s.color.slice(0, 3).map(channel => channel + (tint - channel) * blend);
+      g.markUniforms.uBackground.value = background;
+      g.markUniforms.uLuminous.value = luminous ? 1 : 0;
+      g.renderer.render({ scene: g.markMesh });
       dirty = false;
 
-      if (visible && (moving || introClock < 1 || rippleActive || dirty)) raf = requestAnimationFrame(frame);
+      if (scheduleNext && visible && (moving || introClock < 1 || rippleActive || dirty)) {
+        raf = requestAnimationFrame(frame);
+      }
+    };
+
+    const frame = (now: number) => {
+      raf = 0;
+      drawFrame(now, true);
     };
 
     const start = () => {
-      if (raf || !visible || !alive) return;
+      if (!visible || !alive) return;
+      if (!gpu || contextLost || gpu.gl.isContextLost()) {
+        if (!lostRecoveryTimer) {
+          lostRecoveryTimer = window.setTimeout(() => {
+            lostRecoveryTimer = 0;
+            if (visible && alive && (!gpu || contextLost || gpu.gl.isContextLost())) {
+              rebuildPipeline();
+            }
+          }, 260);
+        }
+        return;
+      }
+      if (raf) return;
       last = performance.now();
       raf = requestAnimationFrame(frame);
+    };
+
+    const resize = () => {
+      resizePending = true;
+      dirty = true;
+      start();
     };
 
     const locate = (e: PointerEvent) => {
@@ -920,14 +1153,24 @@ const PatternWaves = ({
 
     const resizeObserver = new ResizeObserver(resize);
     resizeObserver.observe(container);
-    const intersectionObserver = new IntersectionObserver(([entry]) => {
-      visible = entry.isIntersecting;
-      start();
-    });
+    const intersectionObserver = new IntersectionObserver(
+      ([entry]) => {
+        if (!entry) return;
+        visible = entry.isIntersecting;
+        if (visible) {
+          dirty = true;
+          start();
+        }
+      },
+      { rootMargin: '320px 0px', threshold: 0 }
+    );
     intersectionObserver.observe(container);
 
-    wakeRef.current = () => {
+    wakeRef.current = (syncRender = false) => {
       dirty = true;
+      if (syncRender && visible && alive && gpu && !contextLost && !gpu.gl.isContextLost()) {
+        drawFrame(performance.now(), false);
+      }
       start();
     };
     resize();
@@ -936,6 +1179,7 @@ const PatternWaves = ({
       alive = false;
       visible = false;
       cancelAnimationFrame(raf);
+      if (lostRecoveryTimer) window.clearTimeout(lostRecoveryTimer);
       resizeObserver.disconnect();
       intersectionObserver.disconnect();
       window.removeEventListener('pointermove', onPointerMove);
@@ -945,14 +1189,8 @@ const PatternWaves = ({
       window.removeEventListener('blur', onPointerLeave);
       document.removeEventListener('visibilitychange', onVisibility);
       wakeRef.current = null;
-      if (ripple) {
-        dispose(ripple.read);
-        dispose(ripple.write);
-      }
-      dispose(fieldTarget);
-      gl.deleteTexture(atlasTexture.texture);
-      gl.getExtension('WEBGL_lose_context')?.loseContext();
-      if (canvas.parentNode) canvas.parentNode.removeChild(canvas);
+      gpu?.destroy(true);
+      gpu = null;
     };
   }, []);
 

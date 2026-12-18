@@ -281,7 +281,7 @@ export function WaitlistScene() {
                         <button
                           type="button"
                           onClick={handleContinueStep}
-                          className="group/btn inline-flex cursor-pointer items-center justify-center gap-2 rounded-2xl bg-[var(--accent)] px-7 py-3.5 font-body text-[16px] font-medium text-white shadow-[0_10px_28px_-8px_rgba(59,130,246,0.5)] transition-all hover:brightness-110 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+                          className="btn-primary-gloss group/btn inline-flex cursor-pointer items-center justify-center gap-2 rounded-2xl bg-[var(--accent)] px-7 py-3.5 font-body text-[16px] font-medium text-white shadow-[0_10px_28px_-8px_rgba(59,130,246,0.5)] transition-all hover:brightness-110 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
                         >
                           <span>Continue</span>
                           <ArrowRight
@@ -485,20 +485,23 @@ export function WaitlistScene() {
                       <StarBorder
                         type="submit"
                         disabled={isSubmitting}
-                        color={isLight ? '#2563eb' : '#ffffff'}
-                        trailColor={isLight ? '#3b82f6' : '#93c5fd'}
+                        color={isLight ? '#93c5fd' : '#ffffff'}
+                        trailColor={isLight ? '#ffffff' : '#93c5fd'}
+                        backgroundColor={isLight ? 'linear-gradient(165deg, #4278f5 0%, #245ce1 45%, #1745c2 100%)' : undefined}
+                        textColor={isLight ? '#ffffff' : undefined}
+                        borderColor={isLight ? 'rgba(255, 255, 255, 0.45)' : undefined}
                         duration={4}
                         direction="clockwise"
                         stars={1}
                         trailLength={0.3}
                         thickness={1}
                         radius={14}
-                        glow={0.55}
+                        glow={isLight ? 0.35 : 0.55}
                         hover="lap"
                         sparkle={false}
                         clickPulse
                         theme={isLight ? 'light' : 'dark'}
-                        className="w-full"
+                        className="btn-primary-gloss w-full"
                       >
                         {isSubmitting ? (
                           <>

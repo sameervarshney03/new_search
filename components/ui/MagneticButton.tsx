@@ -68,7 +68,7 @@ export function MagneticButton({
         className="pointer-events-none absolute inset-0 opacity-0 transition-opacity duration-200 group-hover:opacity-100"
         style={{
           background:
-            'radial-gradient(120px circle at var(--mx, 50%) var(--my, 50%), rgba(255,255,255,0.22), transparent 68%)',
+            'radial-gradient(140px circle at var(--mx, 50%) var(--my, 50%), var(--orb-specular), transparent 70%)',
         }}
       />
       <span className="relative z-10 inline-flex items-center gap-2.5">{children}</span>

@@ -38,33 +38,47 @@ export function Hero({ onSeeHowItWorks }: HeroProps) {
       aria-label="SearchEngine Hero"
       className="relative isolate flex min-h-[100svh] flex-col items-center justify-center overflow-x-clip bg-[var(--background)] px-[var(--page-gutter)] pt-[clamp(88px,11vh,128px)] pb-[clamp(28px,4.5vh,64px)]"
     >
-      {/* Hero-exclusive Pattern Waves WebGL surface */}
-      <div className="pointer-events-none absolute inset-0 z-0 overflow-hidden" aria-hidden="true">
+      {/* Layer 1 — Hero-exclusive Pattern Waves WebGL surface */}
+      <div className="pointer-events-none absolute inset-0 z-[1] overflow-hidden" aria-hidden="true">
         <HeroPatternWaves />
       </div>
 
-      {/* Edge vignette */}
+      {/* Layer 2 — Subtle ambient lighting & outer vignette */}
       <div
-        className="pointer-events-none absolute inset-0 z-10"
+        className="pointer-events-none absolute inset-0 z-[2] overflow-hidden"
         aria-hidden="true"
-        style={{ background: 'var(--hero-vignette)' }}
-      />
-
-      {/* Seamless fade into QuestionSelector below */}
-      <div
-        className="pointer-events-none absolute inset-x-0 bottom-0 z-10 h-32 sm:h-44"
-        aria-hidden="true"
-        style={{
-          background:
-            'linear-gradient(to bottom, transparent 0%, var(--background) 100%)',
-        }}
-      />
-
-      {/* Editorial Hero Composition */}
-      <div className="hero-editorial relative z-20 mx-auto flex w-full max-w-[1440px] flex-col items-center text-center">
-        {/* Localized radial readability halo so typography stays crisp while waves stay visible */}
+      >
         <div
-          className="pointer-events-none absolute -inset-x-8 -inset-y-8 -z-10 blur-xl sm:-inset-x-16 sm:-inset-y-12"
+          className="light-atmo-drift-a absolute -left-[10%] -top-[14%] h-[58vh] w-[52vw] rounded-full opacity-60 blur-3xl dark:opacity-0"
+          style={{
+            background:
+              'radial-gradient(circle at 42% 42%, rgba(82, 127, 232, 0.22) 0%, rgba(187, 207, 255, 0.24) 48%, transparent 76%)',
+          }}
+        />
+        <div
+          className="light-atmo-drift-b absolute -bottom-[12%] -right-[8%] h-[54vh] w-[48vw] rounded-full opacity-60 blur-3xl dark:opacity-0"
+          style={{
+            background:
+              'radial-gradient(circle at 58% 58%, rgba(187, 207, 255, 0.32) 0%, rgba(82, 127, 232, 0.14) 50%, transparent 76%)',
+          }}
+        />
+        <div
+          className="absolute inset-0"
+          style={{ background: 'var(--hero-vignette)' }}
+        />
+        <div
+          className="absolute inset-x-0 bottom-0 h-28 sm:h-40"
+          style={{
+            background:
+              'linear-gradient(to bottom, transparent 0%, var(--background) 100%)',
+          }}
+        />
+      </div>
+
+      {/* Layer 3 — Localized text protection + Layer 4 — Editorial Hero Composition */}
+      <div className="hero-editorial relative z-20 mx-auto flex w-full max-w-[1440px] flex-col items-center text-center">
+        <div
+          className="hero-text-protection pointer-events-none absolute -inset-x-6 -inset-y-6 -z-10 blur-lg sm:-inset-x-12 sm:-inset-y-10"
           aria-hidden="true"
           style={{ background: 'var(--hero-halo)' }}
         />
@@ -115,7 +129,7 @@ export function Hero({ onSeeHowItWorks }: HeroProps) {
           <Link
             href="#waitlist"
             onClick={handleWaitlistScroll}
-            className="group relative inline-flex items-center gap-2.5 overflow-hidden rounded-full bg-[var(--accent)] px-7 py-3.5 font-body text-[clamp(1rem,1.2vw,1.0625rem)] font-medium text-white shadow-[0_14px_34px_-10px_rgba(59,130,246,0.55)] transition-all hover:translate-y-[-1px] hover:brightness-110 active:scale-[0.98] sm:px-8 sm:py-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+            className="btn-primary-gloss btn-primary-gloss--auto group relative inline-flex items-center gap-2.5 overflow-hidden rounded-full bg-[var(--accent)] px-7 py-3.5 font-body text-[clamp(1rem,1.2vw,1.0625rem)] font-medium text-white shadow-[0_14px_34px_-10px_rgba(59,130,246,0.55)] transition-all hover:translate-y-[-1px] hover:brightness-110 active:scale-[0.98] sm:px-8 sm:py-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
           >
             <span>{HERO_CONTENT.primaryCta}</span>
             <ArrowRight
@@ -126,7 +140,7 @@ export function Hero({ onSeeHowItWorks }: HeroProps) {
 
           <MagneticButton
             onClick={handleExploreClick}
-            className="glass-frosted cursor-pointer rounded-full px-6 py-3.5 font-body text-[clamp(1rem,1.2vw,1.0625rem)] font-medium text-[var(--foreground)] hover:border-[var(--accent)] sm:px-7 sm:py-4"
+            className="btn-secondary-glass glass-frosted cursor-pointer rounded-full px-6 py-3.5 font-body text-[clamp(1rem,1.2vw,1.0625rem)] font-medium text-[var(--foreground)] hover:border-[var(--accent)] sm:px-7 sm:py-4"
           >
             <span>{HERO_CONTENT.secondaryCta}</span>
           </MagneticButton>

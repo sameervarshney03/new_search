@@ -13,7 +13,10 @@ function getWebGL2Support(): boolean {
   if (typeof document === 'undefined') return false;
   try {
     const canvas = document.createElement('canvas');
-    return Boolean(canvas.getContext('webgl2'));
+    const gl = canvas.getContext('webgl2');
+    if (!gl) return false;
+    gl.getExtension('WEBGL_lose_context')?.loseContext();
+    return true;
   } catch {
     return false;
   }
@@ -37,7 +40,7 @@ export function HeroPatternWaves() {
           setInView(entry.isIntersecting);
         }
       },
-      { threshold: 0.02 }
+      { rootMargin: '320px 0px', threshold: 0 }
     );
 
     io.observe(el);
@@ -45,8 +48,9 @@ export function HeroPatternWaves() {
   }, []);
 
   const isLight = resolvedTheme === 'light';
-  const waveColor = isLight ? '#647FD4' : '#3b82f6';
-  const bgColor = isLight ? '#F3F5FC' : '#000000';
+  const waveColor = isLight ? '#527FE8' : '#3b82f6';
+  const highlightColor = isLight ? '#BBCFFF' : undefined;
+  const bgColor = isLight ? 'rgba(228, 236, 252, 0)' : '#000000';
 
   return (
     <div
@@ -54,29 +58,34 @@ export function HeroPatternWaves() {
       aria-hidden="true"
       className="pointer-events-none absolute inset-0 h-full w-full overflow-hidden"
     >
-      {/* Static atmospheric fallback always behind WebGL (or when reduced motion / unsupported) */}
+      {/* Static atmospheric fallback underneath WebGL */}
       <div
         className="absolute inset-0 transition-opacity duration-500"
         style={{
           background: isLight
-            ? 'radial-gradient(ellipse 80% 65% at 50% 42%, rgba(100,127,212,0.22) 0%, rgba(243,245,252,0.96) 72%)'
+            ? 'radial-gradient(ellipse 84% 70% at 50% 44%, rgba(187, 207, 255, 0.34) 0%, #E4ECFC 78%)'
             : 'radial-gradient(ellipse 80% 65% at 50% 42%, rgba(59,130,246,0.22) 0%, rgba(5,7,11,0.96) 72%)',
         }}
       />
 
       {webglReady && !reducedMotion && (
-        <div className="absolute inset-0 h-full w-full opacity-90">
+        <div className={isLight ? 'absolute inset-0 h-full w-full opacity-95' : 'absolute inset-0 h-full w-full opacity-90'}>
           <PatternWaves
             preset="silk"
             color={waveColor}
+            highlightColor={highlightColor}
             backgroundColor={bgColor}
+            luminousInk={isLight}
+            shine={isLight ? 1.25 : undefined}
+            contrast={isLight ? 1.32 : undefined}
+            depth={isLight ? 1.0 : undefined}
             fade="edges"
             interactive
-            cursorSize={50}
-            cursorStrength={0.6}
+            cursorSize={isLight ? 50 : 50}
+            cursorStrength={isLight ? 0.6 : 0.6}
             intro={false}
             paused={!inView}
-            opacity={isLight ? 0.72 : 0.88}
+            opacity={isLight ? 0.94 : 0.88}
           />
         </div>
       )}

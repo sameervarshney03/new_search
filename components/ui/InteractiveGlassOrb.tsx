@@ -182,10 +182,20 @@ export function InteractiveGlassOrb({
         }}
       />
 
+      {/* Crisp upper curved optical specular arc */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute left-[12%] right-[12%] top-[2%] h-[34%] rounded-full opacity-90 dark:opacity-25"
+        style={{
+          background:
+            'radial-gradient(ellipse 90% 70% at 50% 10%, rgba(255,255,255,0.72) 0%, rgba(255,255,255,0.16) 52%, transparent 78%)',
+        }}
+      />
+
       {/* Crisp inner hairline rim */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-[1px] rounded-full border border-[var(--glass-highlight)] opacity-45"
+        className="pointer-events-none absolute inset-[1px] rounded-full border border-[var(--glass-highlight)] opacity-60 dark:opacity-45"
       />
 
       <div className="relative z-10 h-full w-full">{children}</div>

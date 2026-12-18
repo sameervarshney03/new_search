@@ -3,7 +3,7 @@
   "version": "0.2.0",
   "private": true,
   "scripts": {
-    "predev": "node -e \"const fs=require('node:fs');if(fs.existsSync('.next/standalone')||fs.existsSync('.next/server/chunks'))fs.rmSync('.next',{recursive:true,force:true})\"",
+    "predev": "node -e \"const fs=require('node:fs');if(fs.existsSync('.next/standalone')||fs.existsSync('.next/server'))fs.rmSync('.next',{recursive:true,force:true})\"",
     "dev": "next dev",
     "prebuild": "node -e \"const fs=require('node:fs'),d=process.env.NEXT_DIST_DIR||'.next';if(fs.existsSync(d))fs.rmSync(d,{recursive:true,force:true})\"",
     "build": "next build",

@@ -11,7 +11,7 @@ function CardVisual({ index, active }: { index: number; active: boolean }) {
   // 01 — AI Chatbots: interactive chat bubbles revealing cited sources on hover/tap
   if (index === 0) {
     return (
-      <div className="flex h-[clamp(124px,16.5vh,168px)] flex-col justify-between rounded-2xl border border-[var(--border)] bg-[var(--background)]/45 p-3.5 sm:p-4">
+      <div className="glass-subtle flex h-[clamp(124px,16.5vh,168px)] flex-col justify-between rounded-2xl border border-[var(--border)] p-3.5 sm:p-4">
         <div className="self-end rounded-2xl rounded-tr-sm border border-[var(--glass-border)] bg-[var(--surface-elevated)] px-3 py-1.5 font-body text-[14px] text-[var(--foreground)]">
           What changed in the latest spec?
         </div>
@@ -42,7 +42,7 @@ function CardVisual({ index, active }: { index: number; active: boolean }) {
   if (index === 1) {
     const steps = ['Goal', 'Search', 'Slice', 'Act'];
     return (
-      <div className="flex h-[clamp(124px,16.5vh,168px)] flex-col justify-center rounded-2xl border border-[var(--border)] bg-[var(--background)]/45 p-3.5 sm:p-4">
+      <div className="glass-subtle flex h-[clamp(124px,16.5vh,168px)] flex-col justify-center rounded-2xl border border-[var(--border)] p-3.5 sm:p-4">
         <div className="flex items-center justify-between gap-1.5">
           {steps.map((label, i) => (
             <React.Fragment key={label}>
@@ -82,7 +82,7 @@ function CardVisual({ index, active }: { index: number; active: boolean }) {
   // 03 — Business Assistants: layered glass documents fanning apart on hover
   if (index === 2) {
     return (
-      <div className="relative flex h-[clamp(124px,16.5vh,168px)] items-center justify-center overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--background)]/45 p-3.5 sm:p-4">
+      <div className="glass-subtle relative flex h-[clamp(124px,16.5vh,168px)] items-center justify-center overflow-hidden rounded-2xl border border-[var(--border)] p-3.5 sm:p-4">
         <div
           className={cn(
             'glass-subtle absolute w-[78%] rounded-xl p-3 transition-all duration-300',
@@ -114,7 +114,7 @@ function CardVisual({ index, active }: { index: number; active: boolean }) {
   // 04 — Research Tools: layered paper cards revealing extracted passages
   if (index === 3) {
     return (
-      <div className="flex min-h-[clamp(124px,16.5vh,168px)] flex-col justify-between gap-2 rounded-2xl border border-[var(--border)] bg-[var(--background)]/45 p-3.5 sm:p-4">
+      <div className="glass-subtle flex min-h-[clamp(124px,16.5vh,168px)] flex-col justify-between gap-2 rounded-2xl border border-[var(--border)] p-3.5 sm:p-4">
         <div className="flex items-center justify-between font-body text-[14px] text-[var(--foreground-secondary)]">
           <span>Indexed sources</span>
           <span className="font-mono text-[14px] text-[var(--accent)]">3 passages</span>
@@ -141,7 +141,7 @@ function CardVisual({ index, active }: { index: number; active: boolean }) {
   // 05 — Developer Applications: compact interactive code snippet view
   if (index === 4) {
     return (
-      <div className="flex h-[clamp(124px,16.5vh,168px)] flex-col justify-between rounded-2xl border border-[var(--border)] bg-[var(--background)]/65 p-3.5 font-mono text-[14px] sm:p-4">
+      <div className="glass-subtle flex h-[clamp(124px,16.5vh,168px)] flex-col justify-between rounded-2xl border border-[var(--border)] p-3.5 font-mono text-[14px] sm:p-4">
         <div className="flex items-center justify-between text-[var(--foreground-muted)]">
           <span className="inline-flex items-center gap-1.5">
             <Code2 className="h-4 w-4 text-[var(--accent)]" aria-hidden="true" />

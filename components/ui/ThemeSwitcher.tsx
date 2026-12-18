@@ -39,7 +39,7 @@ export function ThemeSwitcher({
       aria-label="Color theme"
       data-autoplay-exempt="true"
       className={cn(
-        'inline-flex items-center gap-0.5 rounded-full border border-[var(--glass-border)] bg-[var(--glass-background)] p-0.5 backdrop-blur-md transition-colors',
+        'glass-subtle inline-flex items-center gap-0.5 rounded-full border border-[var(--glass-border)] bg-[var(--glass-background)] p-0.5 backdrop-blur-md transition-colors',
         className
       )}
     >
@@ -58,7 +58,7 @@ export function ThemeSwitcher({
               'h-7 w-7 cursor-pointer items-center justify-center rounded-full transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]',
               mobileHide && !showAllMobile ? 'hidden sm:flex' : 'flex',
               active
-                ? 'bg-[var(--accent)] text-white shadow-[0_2px_10px_rgba(59,130,246,0.35)]'
+                ? 'btn-primary-gloss bg-[var(--accent)] text-white shadow-[0_2px_10px_rgba(59,130,246,0.35)]'
                 : 'text-[var(--foreground-secondary)] hover:text-[var(--foreground)]'
             )}
           >

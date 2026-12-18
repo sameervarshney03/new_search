@@ -72,7 +72,7 @@ export function PlaybackControls({
             type="button"
             onClick={mode === 'manual' ? onResume : onReplay}
             data-autoplay-exempt="true"
-            className="inline-flex cursor-pointer items-center gap-2 rounded-full bg-[var(--accent)] px-4 py-1.5 font-body text-[14px] font-medium text-white transition-all hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+            className="btn-primary-gloss inline-flex cursor-pointer items-center gap-2 rounded-full bg-[var(--accent)] px-4 py-1.5 font-body text-[14px] font-medium text-white transition-all hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
           >
             <Play className="h-3.5 w-3.5" aria-hidden="true" />
             <span>{mode === 'manual' ? 'Resume' : 'Replay demo'}</span>
